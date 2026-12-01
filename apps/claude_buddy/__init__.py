@@ -196,16 +196,16 @@ def draw_log(snap, online):
 
 
 def draw_request(snap):
-    p = snap.get("prompt") or {}
+    tool, detail = buddy.request(snap)
     screen.font = TITLE_FONT
-    chroma_text(fit((p.get("tool") or "TOOL").upper(), W - 40), 18, LOG_TOP + 20, rgb(IVORY), 1)
+    chroma_text(fit(tool.upper(), W - 40), 18, LOG_TOP + 20, rgb(IVORY), 1)
     screen.font = LOG_FONT
     screen.pen = rgb(CLAY, 30)
     screen.rectangle(18, LOG_TOP + 58, W - 36, 18)
     screen.pen = rgb(CLAY)
     screen.rectangle(18, LOG_TOP + 58, 2, 18)
     screen.pen = color.rgb(240, 238, 230)
-    screen.text(fit("$ " + (p.get("hint") or ""), W - 50), 25, LOG_TOP + 61)
+    screen.text(fit(detail, W - 50), 25, LOG_TOP + 61)
     screen.font = LABEL_FONT
     screen.pen = rgb(CLAY)
     screen.text("> APPROVE IN CLAUDE DESKTOP", 18, LOG_TOP + 90)

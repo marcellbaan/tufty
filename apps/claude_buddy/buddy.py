@@ -37,6 +37,26 @@ def label(snap, online):
     return {"attention": "WAIT", "busy": "BUSY", "idle": "IDLE"}[state(snap)]
 
 
+def request(snap):
+    """(tool, detail) for a pending permission prompt.
+
+    The spec promises prompt{tool, hint}, but Claude Desktop sends waiting=1 without it (seen for
+    MCP tools), with msg "(called <tool>)". Fall back to that and make MCP names readable.
+    """
+    p = snap.get("prompt") or {}
+    tool, hint = p.get("tool") or "", p.get("hint") or ""
+    msg = snap.get("msg") or ""
+    if not tool and msg.startswith("(called ") and msg.endswith(")"):
+        tool = msg[8:-1]
+    detail = "$ " + hint if hint else "details in Claude Desktop"
+    if tool.startswith("mcp__"):
+        parts = tool.split("__")
+        tool = parts[-1]
+        if not hint and len(parts) > 2:
+            detail = "via %s (MCP)" % parts[1]
+    return tool or "a tool", detail
+
+
 def clock(local_epoch_s):
     t = int(local_epoch_s) % 86400
     return "%02d:%02d" % (t // 3600, t % 3600 // 60)
@@ -95,6 +115,11 @@ if __name__ == "__main__":
     assert clock(1775706034) == "03:40"
     assert clean(["```python", "  print(1)  ", "", "```", "done"]) == ["print(1)", "done"]
     assert label({"waiting": 1}, True) == "WAIT" and label({}, False) == "NO CARRIER"
+
+    called = {"waiting": 1, "msg": "(called mcp__terminal__run_in_terminal)"}
+    assert request(called) == ("run_in_terminal", "via terminal (MCP)")
+    assert request({"prompt": {"tool": "Bash", "hint": "npm test"}}) == ("Bash", "$ npm test")
+    assert request({"waiting": 1, "msg": "approve?"}) == ("a tool", "details in Claude Desktop")
 
     assert short(999) == "999" and short(31200) == "31.2k" and short(1_240_000) == "1.2M"
     print("ok")
