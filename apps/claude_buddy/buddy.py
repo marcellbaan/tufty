@@ -21,8 +21,32 @@ def state(snap):
     return "idle"
 
 
+def clean(lines):
+    """Drop blank lines and bare code fences from transcript lines."""
+    out = []
+    for line in lines:
+        line = line.strip()
+        if line and not line.startswith("```"):
+            out.append(line)
+    return out
+
+
+def label(snap, online):
+    if not online:
+        return "NO CARRIER"
+    return {"attention": "WAIT", "busy": "BUSY", "idle": "IDLE"}[state(snap)]
+
+
+def clock(local_epoch_s):
+    t = int(local_epoch_s) % 86400
+    return "%02d:%02d" % (t // 3600, t % 3600 // 60)
+
+
 def apply(msg, st, now, status_data):
-    """Update st from one desktop message. Returns the ack to send, or None."""
+    """Update st from one desktop message (now in ms). Returns the ack to send, or None."""
+    if "time" in msg:  # [epoch seconds, tz offset seconds], sent on connect
+        st["sync"] = (msg["time"][0] + msg["time"][1], now)
+        return None
     if "total" in msg:
         st["snap"] = msg
         st["seen"] = now
@@ -32,8 +56,8 @@ def apply(msg, st, now, status_data):
         return None  # not acking char_begin refuses the folder push, per spec
     if cmd == "status":
         return {"ack": "status", "ok": True, "data": status_data()}
-    if cmd == "name":
-        st["name"] = msg.get("name") or st["name"]
+    if cmd in ("name", "owner"):
+        st[cmd] = msg.get("name") or st[cmd]
     if cmd in ("name", "owner", "unpair"):
         return {"ack": cmd, "ok": True, "n": 0}
     return {"ack": cmd, "ok": False, "n": 0, "error": "unsupported"}
@@ -56,7 +80,7 @@ if __name__ == "__main__":
     assert state({"total": 2, "running": 1}) == "busy"
     assert state({"total": 2, "running": 1, "waiting": 1}) == "attention"
 
-    st = {"name": "Tufty", "snap": None, "seen": 0}
+    st = {"name": "Tufty", "owner": "", "snap": None, "seen": 0, "sync": None}
     assert apply({"total": 3, "running": 1}, st, 42, None) is None
     assert st["seen"] == 42 and st["snap"]["total"] == 3
     assert apply({"cmd": "status"}, st, 0, lambda: {"sec": False})["data"] == {"sec": False}
@@ -65,6 +89,12 @@ if __name__ == "__main__":
     assert apply({"cmd": "char_begin", "name": "x"}, st, 0, None) is None
     assert apply({"cmd": "bogus"}, st, 0, None)["ok"] is False
     assert apply({"evt": "turn"}, st, 0, None) is None
+
+    assert apply({"cmd": "owner", "name": "Ada"}, st, 0, None)["ok"] and st["owner"] == "Ada"
+    assert apply({"time": [1775731234, -25200]}, st, 7, None) is None and st["sync"] == (1775706034, 7)
+    assert clock(1775706034) == "03:40"
+    assert clean(["```python", "  print(1)  ", "", "```", "done"]) == ["print(1)", "done"]
+    assert label({"waiting": 1}, True) == "WAIT" and label({}, False) == "NO CARRIER"
 
     assert short(999) == "999" and short(31200) == "31.2k" and short(1_240_000) == "1.2M"
     print("ok")

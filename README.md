@@ -12,14 +12,21 @@ apps/claude_buddy/   badge app, mirrors /system/apps/claude_buddy on the badge
 
 ## Screen
 
-| State | When |
-|---|---|
-| IDLE (green) | connected, nothing running |
-| BUSY (blue) | `running > 0` |
-| ATTENTION (orange) | `waiting > 0`, a permission prompt is blocking |
-| DISCONNECTED (grey) | no link, or no status for 30 s; last status shown dimmed |
+An amber phosphor terminal (scanlines, bloom glow, vignette), drawn only from what Claude
+Desktop sends over BLE. Design canvas: a private design canvas (direction B).
 
-Below: session counts, the latest `msg`, tokens today, and the badge's BLE name.
+| Header | When | Screen | Rear LEDs |
+|---|---|---|---|
+| `// IDLE` | connected, nothing running | log of recent `entries` | very dim |
+| `// BUSY` | `running > 0` | log of recent `entries`, blinking cursor | dim amber |
+| `// WAIT` | `waiting > 0`, permission prompt | inverted amber: tool and command | pulsing |
+| `// NO CARRIER` | no link, or no status for 30 s | dimmed last log | off |
+
+Header shows the owner name and a clock set from the desktop's time sync; footer shows session
+counts and tokens today. Code fences and blank lines are dropped from the log.
+
+Only Claude Desktop's **Code tab** sessions are reported over Hardware Buddy; Chat and Cowork
+are not, so they always look idle.
 
 ## Use
 
