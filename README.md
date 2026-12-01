@@ -5,6 +5,8 @@ The badge speaks the buddy BLE protocol directly (Nordic UART Service, newline-d
 and shows what your Claude sessions are doing.
 
 ```
+pyproject.toml       uv project: pinned dev tools (mpremote); uv.lock is committed
+Makefile             test / deploy / run / repl, all via `uv run`
 apps/claude_buddy/   badge app, mirrors /system/apps/claude_buddy on the badge
   __init__.py        BLE peripheral + drawing (Badgeware APIs)
   buddy.py           protocol logic, no badge deps; `make test` runs its self-check on the Mac
@@ -44,7 +46,9 @@ are not, so they always look idle.
 
 ## Use
 
-Needs `mpremote` (`uv tool install mpremote`) and the badge on USB (data cable, badge awake).
+Needs [uv](https://docs.astral.sh/uv/) and the badge on USB (data cable, badge awake). The Makefile runs
+everything through `uv run`, which installs the pinned dev tools (`mpremote`) into `.venv` on first use.
+The badge app itself has no Python dependencies: it runs on the Badgeware MicroPython firmware.
 
 ```
 make test     # protocol self-check on the Mac

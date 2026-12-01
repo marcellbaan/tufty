@@ -1,0 +1,11 @@
+[project]
+name = "tufty"
+version = "0.1.0"
+description = "Pimoroni Tufty 2350 as a Claude Desktop Hardware Buddy (badge app + dev tooling)"
+requires-python = ">=3.13"
+dependencies = []
+
+[dependency-groups]
+dev = [
+    "mpremote==1.29.0",
+]
