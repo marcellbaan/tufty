@@ -15,6 +15,7 @@ port:
 	@test -n "$(PORT)" || { echo "Tufty not found on USB: use a data cable and wake the badge"; exit 1; }
 
 deploy: port
+	rm -rf apps/$(APP)/__pycache__  # host-side bytecode, never for the badge
 	git describe --always --dirty > apps/$(APP)/VERSION
 	$(MP) exec "$(REMOUNT)" + fs cp -r apps/$(APP) :/system/apps/
 
