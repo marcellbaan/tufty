@@ -28,6 +28,17 @@ Header shows the owner name and a clock set from the desktop's time sync; slante
 sessions (lit = running or waiting); footer shows tokens today. Code fences and blank lines are
 dropped from the log. About 22–29 fps at 320×240.
 
+## Buttons
+
+| Button | Does |
+|---|---|
+| A / C | reserved for approve / deny, once the firmware supports encrypted pairing |
+| B | info screen: BLE name, link, encryption, last status age, battery, uptime, memory, build (closes after 30 s) |
+| UP / DOWN | scroll the badge's own 50-line history; `+N NEW` while scrolled, back to live after 15 s |
+| HOME / RESET | firmware: menu / reset |
+
+A permission prompt always takes over the screen, whatever view is open.
+
 Only Claude Desktop's **Code tab** sessions are reported over Hardware Buddy; Chat and Cowork
 are not, so they always look idle.
 

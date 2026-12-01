@@ -30,6 +30,14 @@ LABEL_FONT = font.ark
 LOG_FONT = font.compass
 LOG_TOP, LOG_H = 84, 118  # the clipped data panel
 STRIPES = None  # hazard stripes, built once on first use
+INFO_MS = 30_000  # info screen closes itself
+SCROLL_MS = 15_000  # scrollback snaps back to live
+
+try:
+    with open("VERSION") as f:  # written by `make deploy`
+        VERSION = f.read().strip()
+except OSError:
+    VERSION = "dev"
 
 
 def rgb(c, a=255):
@@ -68,6 +76,8 @@ mtu = 23
 rx_q = []  # filled by the BLE IRQ, drained in update(), so the IRQ never races the parser
 inbox = b""
 st = {"name": NAME, "owner": "", "snap": None, "seen": 0, "sync": None}
+history = []  # last 50 transcript lines, merged from the desktop's sliding windows
+ui = {"info": False, "info_at": 0, "scroll": 0, "scroll_at": 0, "new": 0}
 
 
 def advertise():
@@ -179,20 +189,55 @@ def panel(accent, title, tag):
     screen.text(tag, x1 - 8 - screen.measure_text(tag)[0], y0 + 5)
 
 
-def draw_log(snap, online):
-    lines = buddy.clean(snap.get("entries") or [snap.get("msg") or ""]) if snap else []
+def log_rows():
     screen.font = LOG_FONT
     lh = int(screen.measure_text("Ag")[1]) + 3
-    rows = (LOG_H - 22) // lh
-    shown = lines[-rows:]
+    return (LOG_H - 22) // lh, lh
+
+
+def draw_log(snap, online):
+    lines = history or buddy.clean([snap.get("msg") or ""]) if snap else history
+    rows, lh = log_rows()
+    end = len(lines) - ui["scroll"]
+    shown = lines[max(0, end - rows) : end]
     for i, line in enumerate(shown):
-        newest = i == len(shown) - 1
+        newest = i == len(shown) - 1 and ui["scroll"] == 0
         alpha = 110 + 145 * (i + 1) // max(len(shown), 1)
         if online:
             screen.pen = rgb(IVORY) if newest else color.rgb(194, 192, 182, alpha)
         else:
             screen.pen = rgb(GREY, alpha)
         screen.text(fit("> " + line, W - 36), 18, LOG_TOP + 19 + i * lh)
+    return end - len(shown)  # lines above the view
+
+
+def ago(ms):
+    s = ms // 1000
+    if s < 60:
+        return "%dS" % s
+    if s < 3600:
+        return "%dM %02dS" % (s // 60, s % 60)
+    return "%dH %02dM" % (s // 3600, s % 3600 // 60)
+
+
+def draw_info(now):
+    rows = (
+        ("NAME", NAME.upper()),
+        ("LINK", "CONNECTED" if conn is not None else "ADVERTISING"),
+        ("CRYPT", "NONE (NO PAIRING IN FIRMWARE)"),
+        ("LAST", ago(time.ticks_diff(now, st["seen"])) + " AGO" if st["snap"] else "NO STATUS YET"),
+        ("BATT", "%d%%%s" % (badge.battery_level(), " USB" if badge.usb_connected() else "")),
+        ("UP", ago(now)),
+        ("MEM", "%dK FREE" % (gc.mem_free() // 1024)),
+        ("BUILD", VERSION.upper()),
+    )
+    screen.font = LABEL_FONT
+    for i, (k, v) in enumerate(rows):
+        y = LOG_TOP + 19 + i * 11
+        screen.pen = rgb(CLAY)
+        screen.text(k, 18, y)
+        screen.pen = TEXT
+        screen.text(fit(v, W - 90), 70, y)
 
 
 def draw_request(snap):
@@ -283,9 +328,17 @@ def draw(online, now):
         sess = "NO STATUS 30S" if conn is not None else ("PAIR: " + NAME if not snap else "NO LINK")
     screen.text(sess, 22 + max(total, 1) * 17, 69)
 
-    if attention:
+    if attention:  # a prompt always wins over the info screen and scrollback
         panel(CLAY, "INCOMING REQUEST", "PRIORITY 1")
         draw_request(snap)
+    elif ui["info"]:
+        panel(accent, "SYSTEM INFO", "B: CLOSE")
+        draw_info(now)
+    elif ui["scroll"]:
+        rows, _ = log_rows()
+        older = max(0, len(history) - ui["scroll"] - rows)
+        panel(accent, "SCROLLBACK", ("+%d NEW  " % ui["new"] if ui["new"] else "") + "^ %d OLDER" % older)
+        draw_log(snap, online)
     else:
         panel(accent, "DATA STREAM" if online else "LAST BUFFER", "RX" if online else "STALE")
         draw_log(snap, online)
@@ -298,6 +351,26 @@ def draw(online, now):
         screen.noise(0.15, 60)
     screen.vignette(0.5)
     leds(word)
+
+
+def buttons(now):
+    # A (approve) and C (deny) are reserved until the firmware supports encrypted pairing.
+    if badge.pressed(BUTTON_B):
+        ui["info"] = not ui["info"]
+        ui["info_at"] = now
+    rows, _ = log_rows()
+    if badge.pressed(BUTTON_UP):
+        ui["scroll"] = min(ui["scroll"] + 1, max(len(history) - rows, 0))
+        ui["scroll_at"] = now
+    if badge.pressed(BUTTON_DOWN):
+        ui["scroll"] = max(ui["scroll"] - 1, 0)
+        ui["scroll_at"] = now
+    if ui["info"] and time.ticks_diff(now, ui["info_at"]) > INFO_MS:
+        ui["info"] = False
+    if ui["scroll"] and time.ticks_diff(now, ui["scroll_at"]) > SCROLL_MS:
+        ui["scroll"] = 0
+    if not ui["scroll"]:
+        ui["new"] = 0
 
 
 def update():
@@ -314,6 +387,13 @@ def update():
         reply = buddy.apply(msg, st, now, status_data)
         if reply:
             send(reply)
+        if "entries" in msg:
+            added = buddy.merge(history, msg["entries"])
+            if ui["scroll"]:  # keep the scrolled view on the same lines
+                ui["scroll"] += added
+                ui["new"] += added
+
+    buttons(now)
 
     online = conn is not None and st["snap"] is not None and time.ticks_diff(now, st["seen"]) < STALE_MS
     draw(online, now)

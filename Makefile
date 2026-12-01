@@ -12,6 +12,7 @@ test:
 REMOUNT = import vfs, rp2; f = rp2.Flash(); n = f.ioctl(4, 0) * f.ioctl(5, 0) - 1024 * 1024; vfs.umount('/system'); vfs.mount(vfs.VfsFat(rp2.Flash(start=0, len=n)), '/system')
 
 deploy:
+	git describe --always --dirty > apps/$(APP)/VERSION
 	$(MP) exec "$(REMOUNT)" + fs cp -r apps/$(APP) :/system/apps/
 
 # Deploy and start the app with its output and tracebacks streamed here; Ctrl-C to stop.

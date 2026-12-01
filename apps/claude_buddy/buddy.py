@@ -26,9 +26,28 @@ def clean(lines):
     out = []
     for line in lines:
         line = line.strip()
-        if line and not line.startswith("```"):
+        if line and not line.startswith("```") and line != "(no messages)":
             out.append(line)
     return out
+
+
+def merge(history, entries, cap=50):
+    """Append the unseen tail of the desktop's sliding window of lines to history.
+
+    Each snapshot repeats the last few lines; find the longest overlap between the end of
+    history and the start of the window, append the rest. Returns how many lines were added.
+    """
+    entries = clean(entries)
+    k = 0
+    for n in range(min(len(entries), len(history)), 0, -1):
+        if history[-n:] == entries[:n]:
+            k = n
+            break
+    new = entries[k:]
+    history.extend(new)
+    if len(history) > cap:
+        del history[: len(history) - cap]
+    return len(new)
 
 
 def label(snap, online):
@@ -115,6 +134,15 @@ if __name__ == "__main__":
     assert clock(1775706034) == "03:40"
     assert clean(["```python", "  print(1)  ", "", "```", "done"]) == ["print(1)", "done"]
     assert label({"waiting": 1}, True) == "WAIT" and label({}, False) == "NO CARRIER"
+
+    h = []
+    assert merge(h, ["a", "b"]) == 2 and h == ["a", "b"]
+    assert merge(h, ["a", "b"]) == 0  # keepalive repeats the window
+    assert merge(h, ["b", "c", "```", "d"]) == 2 and h == ["a", "b", "c", "d"]
+    assert merge(h, ["(no messages)"]) == 0
+    assert merge(h, ["x"]) == 1 and h[-1] == "x"  # new turn, no overlap
+    h = [str(i) for i in range(50)]
+    assert merge(h, ["new"]) == 1 and len(h) == 50 and h[0] == "1" and h[-1] == "new"
 
     called = {"waiting": 1, "msg": "(called mcp__terminal__run_in_terminal)"}
     assert request(called) == ("run_in_terminal", "via terminal (MCP)")
