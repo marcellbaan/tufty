@@ -16,17 +16,24 @@ badge.mode(HIRES)
 W, H = screen.width, screen.height
 
 STALE_MS = 30_000
-LINE_H = 18
-TOP, BOTTOM = 40, H - 36  # log area between the dashed rules
 
-# Fallout-style amber phosphor terminal
-AMBER = (255, 176, 0)
-BG = color.rgb(13, 8, 0)
-INK = color.rgb(20, 11, 0)  # text on the inverted "needs you" screen
-DIM = color.rgb(122, 90, 26)
-SCANLINE = color.rgb(0, 0, 0, 70)
-TEXT_FONT = font.vest
-BIG_FONT = font.ignore
+# Cyberpunk HUD (design I on the canvas)
+CYAN = (0, 240, 255)
+MAGENTA = (255, 42, 109)
+YELLOW = (252, 238, 10)
+STEEL = (93, 107, 117)
+BG = color.rgb(7, 7, 13)
+TEXT = color.rgb(216, 249, 255)
+TITLE_FONT = font.futile
+LABEL_FONT = font.ark
+LOG_FONT = font.compass
+LOG_TOP, LOG_H = 84, 118  # the clipped data panel
+STRIPES = None  # hazard stripes, built once on first use
+
+
+def rgb(c, a=255):
+    return color.rgb(c[0], c[1], c[2], a)
+
 
 # Nordic UART Service, as Claude Desktop's Hardware Buddy expects
 _UART = bluetooth.UUID("6e400001-b5a3-f393-e0a9-e50e24dcca9e")
@@ -113,14 +120,18 @@ def fit(text, width):
     return text + "..."
 
 
-def amber(alpha=255):
-    return color.rgb(AMBER[0], AMBER[1], AMBER[2], alpha)
+def poly(*pts):
+    return shape.custom([vec2(x, y) for x, y in pts])
 
 
-def rule(y, pen):
-    screen.pen = pen
-    for x in range(10, W - 10, 6):
-        screen.rectangle(x, y, 3, 1)
+def chroma_text(text, x, y, main, spread):
+    """Title with a colour-split edge: magenta left, yellow right, main colour on top."""
+    screen.pen = rgb(MAGENTA, 200)
+    screen.text(text, x - spread, y)
+    screen.pen = rgb(YELLOW, 200)
+    screen.text(text, x + spread, y)
+    screen.pen = main
+    screen.text(text, x, y)
 
 
 def cursor_on():
@@ -134,89 +145,156 @@ def now_clock(now):
     return buddy.clock(local + time.ticks_diff(now, at) // 1000)
 
 
-def draw_log(snap, online, fg):
+def hazard_frame():
+    global STRIPES
+    if STRIPES is None:
+        STRIPES = [shape.line(x, -10, x + 260, 250, 6) for x in range(-260, W + 10, 16)]
+    screen.pen = rgb(YELLOW)
+    for stripe in STRIPES:
+        screen.shape(stripe)
+    screen.pen = BG
+    screen.rectangle(6, 6, W - 12, H - 12)
+
+
+def grid(accent):
+    screen.pen = rgb(accent, 18)
+    for x in range(0, W, 16):
+        screen.rectangle(x, 0, 1, H)
+    for y in range(0, H, 16):
+        screen.rectangle(0, y, W, 1)
+
+
+def panel(accent, title, tag):
+    x0, y0, x1, y1, c = 10, LOG_TOP, W - 10, LOG_TOP + LOG_H, 12
+    outline = poly((x0, y0), (x1 - c, y0), (x1, y0 + c), (x1, y1), (x0 + c, y1), (x0, y1 - c))
+    screen.pen = color.rgb(7, 7, 13, 200)
+    screen.shape(outline)
+    screen.pen = rgb(accent, 150)
+    screen.shape(poly((x0, y0), (x1 - c, y0), (x1, y0 + c), (x1, y1), (x0 + c, y1), (x0, y1 - c)).stroke(1))
+    screen.font = LABEL_FONT
+    screen.pen = rgb(accent)
+    screen.text(title, x0 + 8, y0 + 5)
+    screen.pen = rgb(accent, 150)
+    screen.text(tag, x1 - 8 - screen.measure_text(tag)[0], y0 + 5)
+
+
+def draw_log(snap, online):
     lines = buddy.clean(snap.get("entries") or [snap.get("msg") or ""]) if snap else []
-    prompt = "> " if online else "> waiting for Claude..."
-    y = BOTTOM - LINE_H
-    screen.pen = fg
-    screen.text(prompt, 10, y)
-    if online and cursor_on():
-        screen.rectangle(10 + screen.measure_text(prompt)[0], y + 2, 8, LINE_H - 5)
-    rows = (y - TOP) // LINE_H
+    screen.font = LOG_FONT
+    lh = int(screen.measure_text("Ag")[1]) + 3
+    rows = (LOG_H - 22) // lh
     shown = lines[-rows:]
-    for i, line in enumerate(reversed(shown)):  # entries arrive oldest first; newest sits above the prompt
-        alpha = 255 - i * 140 // max(rows, 1)
-        screen.pen = amber(alpha) if online else DIM
-        screen.text(fit("  " + line, W - 20), 10, y - (i + 1) * LINE_H)
+    for i, line in enumerate(shown):
+        newest = i == len(shown) - 1
+        alpha = 110 + 145 * (i + 1) // max(len(shown), 1)
+        if online:
+            screen.pen = rgb(YELLOW) if newest else color.rgb(191, 247, 255, alpha)
+        else:
+            screen.pen = rgb(STEEL, alpha)
+        screen.text(fit("> " + line, W - 36), 18, LOG_TOP + 19 + i * lh)
 
 
-def draw_prompt(snap):
+def draw_request(snap):
     p = snap.get("prompt") or {}
-    screen.pen = INK
-    screen.text("CLAUDE WANTS TO RUN:", 10, 46)
-    screen.font = BIG_FONT
-    screen.text(fit(p.get("tool") or "a tool", W - 20), 10, 68)
-    screen.font = TEXT_FONT
-    hint = fit("$ " + (p.get("hint") or ""), W - 36)
-    screen.shape(shape.rectangle(10, 110, W - 20, LINE_H + 10).stroke(1))
-    screen.text(hint, 18, 115)
-    screen.text("> approve in Claude Desktop", 10, 152)
-    if cursor_on():
-        screen.rectangle(10 + screen.measure_text("> approve in Claude Desktop")[0] + 2, 154, 8, LINE_H - 5)
+    screen.font = TITLE_FONT
+    chroma_text(fit((p.get("tool") or "TOOL").upper(), W - 40), 18, LOG_TOP + 20, rgb(YELLOW), 1)
+    screen.font = LOG_FONT
+    screen.pen = rgb(YELLOW, 30)
+    screen.rectangle(18, LOG_TOP + 58, W - 36, 18)
+    screen.pen = rgb(YELLOW)
+    screen.rectangle(18, LOG_TOP + 58, 2, 18)
+    screen.pen = color.rgb(255, 247, 168)
+    screen.text(fit("$ " + (p.get("hint") or ""), W - 50), 25, LOG_TOP + 61)
+    screen.font = LABEL_FONT
+    screen.pen = rgb(MAGENTA)
+    screen.text("> APPROVE IN CLAUDE DESKTOP", 18, LOG_TOP + 90)
+
+
+BARCODE = (1, 2, 1, 3, 1, 1, 2, 1, 3, 2, 1, 1, 2, 3, 1, 2, 1, 1, 3, 1)
+
+
+def footer(snap, accent):
+    screen.font = LABEL_FONT
+    y = H - 18
+    screen.pen = rgb(accent)
+    screen.text("TOK/DAY", 10, y)
+    screen.pen = TEXT
+    screen.text(buddy.short(snap.get("tokens_today", 0)).upper() if snap else "-", 12 + screen.measure_text("TOK/DAY ")[0], y)
+    x = 128
+    screen.pen = rgb(accent, 150)
+    for w in BARCODE:
+        screen.rectangle(x, y, w, 9)
+        x += w + 1
+    tag = "TUFTY-" + NAME[-4:]
+    screen.pen = rgb(STEEL)
+    screen.text(tag, W - 10 - screen.measure_text(tag)[0], y)
 
 
 def leds(word):
     if word == "attention":
-        badge.caselights(0.5 + 0.5 * math.sin(badge.ticks / 300))
+        badge.caselights(1 if badge.ticks // 150 % 2 else 0)  # strobe
     else:
-        badge.caselights({"busy": 0.15, "idle": 0.04}.get(word, 0))
+        badge.caselights({"busy": 0.2, "idle": 0.05}.get(word, 0))
 
 
 def draw(online, now):
     snap = st["snap"] or {}
     word = buddy.state(snap) if online else "offline"
     attention = word == "attention"
-    fg = INK if attention else (amber() if online else DIM)
+    accent = MAGENTA if attention else (CYAN if online else STEEL)
 
-    screen.pen = amber() if attention else BG
+    screen.pen = BG
     screen.clear()
-    screen.font = TEXT_FONT
+    if attention:
+        hazard_frame()
+    grid(accent)
 
+    # header bar with an angled end, then the clock
+    screen.pen = rgb(MAGENTA if attention else (YELLOW if online else (58, 67, 74)))
+    screen.shape(poly((0, 10), (226, 10), (208, 28), (0, 28)))
+    screen.font = LABEL_FONT
+    screen.pen = BG
+    screen.text(fit("CLAUDE//LINK > " + (st["owner"] or "YOU").upper(), 190), 10, 14)
+    screen.font = TITLE_FONT
     clk = now_clock(now)
-    screen.pen = fg
-    screen.text(clk, W - 10 - screen.measure_text(clk)[0], 8)
-    who = (st["owner"] or "YOU").upper()
-    screen.text(fit("> %s@CLAUDE // %s" % (who, buddy.label(snap, online)), W - 70), 10, 8)
-    rule(30, fg)
-    rule(H - 28, fg)
+    screen.pen = rgb(accent)
+    screen.text(clk, W - 10 - screen.measure_text(clk)[0], 6)
+    screen.font = LABEL_FONT
+    sync = "SYNCED" if st["sync"] else "NO SYNC"
+    screen.text(sync, W - 10 - screen.measure_text(sync)[0], 30)
+
+    # status title and session blocks
+    screen.font = TITLE_FONT
+    title = {"busy": "EXECUTING", "idle": "STANDBY", "attention": "AUTH REQ"}.get(word, "LINK LOST")
+    chroma_text(title, 10, 38, rgb(MAGENTA if word in ("attention", "offline") else CYAN), 3 if word == "offline" else 2)
+    total = min(snap.get("total", 0), 8)
+    lit = snap.get("waiting") or snap.get("running", 0)
+    for i in range(max(total, 1)):
+        x = 10 + i * 17
+        screen.pen = rgb(accent) if (online and i < lit) else rgb(accent, 50)
+        screen.shape(poly((x + 4, 70), (x + 18, 70), (x + 14, 76), (x, 76)))
+    screen.font = LABEL_FONT
+    screen.pen = rgb(accent)
+    if online:
+        sess = "%d %s / %d SESS" % (lit, "WAIT" if attention else "RUN", snap.get("total", 0))
+    else:
+        sess = "NO STATUS 30S" if conn is not None else ("PAIR: " + NAME if not snap else "NO LINK")
+    screen.text(sess, 22 + max(total, 1) * 17, 69)
 
     if attention:
-        draw_prompt(snap)
+        panel(YELLOW, "INCOMING REQUEST", "PRIORITY 1")
+        draw_request(snap)
     else:
-        draw_log(snap, online, fg)
+        panel(accent, "DATA STREAM" if online else "LAST BUFFER", "RX" if online else "STALE")
+        draw_log(snap, online)
 
-    screen.pen = fg
-    if snap:
-        if online:
-            left = "%d %s  %d SESS" % (
-                snap.get("waiting") or snap.get("running", 0),
-                "WAIT" if attention else "RUN",
-                snap.get("total", 0),
-            )
-        else:
-            left = "NO STATUS 30S" if conn is not None else "NO LINK"
-        right = "%s TOK TODAY" % buddy.short(snap.get("tokens_today", 0))
-    else:
-        left, right = "PAIR: " + NAME, ""
-    screen.text(left, 10, H - 22)
-    screen.text(right, W - 10 - screen.measure_text(right)[0], H - 22)
+    footer(snap, accent)
 
-    screen.pen = SCANLINE
-    for y in range(0, H, 3):
-        screen.rectangle(0, y, W, 1)
     if online and not attention:
-        screen.bloom(90, 220, 3)  # phosphor glow; ~11 ms/frame, ~33 ms total at HIRES
-    screen.vignette(0.6)
+        screen.bloom(90, 200, 3)
+    if not online:
+        screen.noise(0.15, 60)
+    screen.vignette(0.5)
     leds(word)
 
 

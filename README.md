@@ -12,18 +12,21 @@ apps/claude_buddy/   badge app, mirrors /system/apps/claude_buddy on the badge
 
 ## Screen
 
-An amber phosphor terminal (scanlines, bloom glow, vignette), drawn only from what Claude
-Desktop sends over BLE. Design canvas: a private design canvas (direction B).
+A cyberpunk HUD (neon grid, colour-split titles, clipped data panel, bloom, static when the
+link drops), drawn only from what Claude Desktop sends over BLE. Design canvas:
+a private design canvas (direction I; the earlier amber phosphor
+terminal, direction B, is in git history at `bcebfea`).
 
-| Header | When | Screen | Rear LEDs |
+| Title | When | Screen | Rear LEDs |
 |---|---|---|---|
-| `// IDLE` | connected, nothing running | log of recent `entries` | very dim |
-| `// BUSY` | `running > 0` | log of recent `entries`, blinking cursor | dim amber |
-| `// WAIT` | `waiting > 0`, permission prompt | inverted amber: tool and command | pulsing |
-| `// NO CARRIER` | no link, or no status for 30 s | dimmed last log | off |
+| `STANDBY` | connected, nothing running | data stream of recent `entries` | very dim |
+| `EXECUTING` | `running > 0` | data stream, newest line in yellow | dim |
+| `AUTH REQ` | `waiting > 0`, permission prompt | hazard frame, tool and command | strobe |
+| `LINK LOST` | no link, or no status for 30 s | grey grid, static, last buffer | off |
 
-Header shows the owner name and a clock set from the desktop's time sync; footer shows session
-counts and tokens today. Code fences and blank lines are dropped from the log.
+Header shows the owner name and a clock set from the desktop's time sync; slanted blocks show
+sessions (lit = running or waiting); footer shows tokens today. Code fences and blank lines are
+dropped from the log. About 22–29 fps at 320×240.
 
 Only Claude Desktop's **Code tab** sessions are reported over Hardware Buddy; Chat and Cowork
 are not, so they always look idle.
