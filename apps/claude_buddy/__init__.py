@@ -17,13 +17,14 @@ W, H = screen.width, screen.height
 
 STALE_MS = 30_000
 
-# Cyberpunk HUD (design I on the canvas)
-CYAN = (0, 240, 255)
-MAGENTA = (255, 42, 109)
-YELLOW = (252, 238, 10)
-STEEL = (93, 107, 117)
-BG = color.rgb(7, 7, 13)
-TEXT = color.rgb(216, 249, 255)
+# Cyberpunk HUD in Claude colours (design K on the canvas)
+CLAY = (217, 119, 87)
+IVORY = (250, 249, 245)
+OAT = (227, 218, 204)
+SKY = (106, 155, 204)
+GREY = (115, 114, 108)  # warm grey
+BG = color.rgb(20, 20, 19)  # Slate
+TEXT = color.rgb(*IVORY)
 TITLE_FONT = font.futile
 LABEL_FONT = font.ark
 LOG_FONT = font.compass
@@ -125,10 +126,10 @@ def poly(*pts):
 
 
 def chroma_text(text, x, y, main, spread):
-    """Title with a colour-split edge: magenta left, yellow right, main colour on top."""
-    screen.pen = rgb(MAGENTA, 200)
+    """Title with a colour-split edge: sky left, oat right, main colour on top."""
+    screen.pen = rgb(SKY, 200)
     screen.text(text, x - spread, y)
-    screen.pen = rgb(YELLOW, 200)
+    screen.pen = rgb(OAT, 170)
     screen.text(text, x + spread, y)
     screen.pen = main
     screen.text(text, x, y)
@@ -149,7 +150,7 @@ def hazard_frame():
     global STRIPES
     if STRIPES is None:
         STRIPES = [shape.line(x, -10, x + 260, 250, 6) for x in range(-260, W + 10, 16)]
-    screen.pen = rgb(YELLOW)
+    screen.pen = rgb(CLAY)
     for stripe in STRIPES:
         screen.shape(stripe)
     screen.pen = BG
@@ -167,7 +168,7 @@ def grid(accent):
 def panel(accent, title, tag):
     x0, y0, x1, y1, c = 10, LOG_TOP, W - 10, LOG_TOP + LOG_H, 12
     outline = poly((x0, y0), (x1 - c, y0), (x1, y0 + c), (x1, y1), (x0 + c, y1), (x0, y1 - c))
-    screen.pen = color.rgb(7, 7, 13, 200)
+    screen.pen = color.rgb(20, 20, 19, 210)
     screen.shape(outline)
     screen.pen = rgb(accent, 150)
     screen.shape(poly((x0, y0), (x1 - c, y0), (x1, y0 + c), (x1, y1), (x0 + c, y1), (x0, y1 - c)).stroke(1))
@@ -188,25 +189,25 @@ def draw_log(snap, online):
         newest = i == len(shown) - 1
         alpha = 110 + 145 * (i + 1) // max(len(shown), 1)
         if online:
-            screen.pen = rgb(YELLOW) if newest else color.rgb(191, 247, 255, alpha)
+            screen.pen = rgb(IVORY) if newest else color.rgb(194, 192, 182, alpha)
         else:
-            screen.pen = rgb(STEEL, alpha)
+            screen.pen = rgb(GREY, alpha)
         screen.text(fit("> " + line, W - 36), 18, LOG_TOP + 19 + i * lh)
 
 
 def draw_request(snap):
     p = snap.get("prompt") or {}
     screen.font = TITLE_FONT
-    chroma_text(fit((p.get("tool") or "TOOL").upper(), W - 40), 18, LOG_TOP + 20, rgb(YELLOW), 1)
+    chroma_text(fit((p.get("tool") or "TOOL").upper(), W - 40), 18, LOG_TOP + 20, rgb(IVORY), 1)
     screen.font = LOG_FONT
-    screen.pen = rgb(YELLOW, 30)
+    screen.pen = rgb(CLAY, 30)
     screen.rectangle(18, LOG_TOP + 58, W - 36, 18)
-    screen.pen = rgb(YELLOW)
+    screen.pen = rgb(CLAY)
     screen.rectangle(18, LOG_TOP + 58, 2, 18)
-    screen.pen = color.rgb(255, 247, 168)
+    screen.pen = color.rgb(240, 238, 230)
     screen.text(fit("$ " + (p.get("hint") or ""), W - 50), 25, LOG_TOP + 61)
     screen.font = LABEL_FONT
-    screen.pen = rgb(MAGENTA)
+    screen.pen = rgb(CLAY)
     screen.text("> APPROVE IN CLAUDE DESKTOP", 18, LOG_TOP + 90)
 
 
@@ -226,7 +227,7 @@ def footer(snap, accent):
         screen.rectangle(x, y, w, 9)
         x += w + 1
     tag = "TUFTY-" + NAME[-4:]
-    screen.pen = rgb(STEEL)
+    screen.pen = rgb(GREY)
     screen.text(tag, W - 10 - screen.measure_text(tag)[0], y)
 
 
@@ -241,7 +242,7 @@ def draw(online, now):
     snap = st["snap"] or {}
     word = buddy.state(snap) if online else "offline"
     attention = word == "attention"
-    accent = MAGENTA if attention else (CYAN if online else STEEL)
+    accent = CLAY if online else GREY
 
     screen.pen = BG
     screen.clear()
@@ -250,7 +251,7 @@ def draw(online, now):
     grid(accent)
 
     # header bar with an angled end, then the clock
-    screen.pen = rgb(MAGENTA if attention else (YELLOW if online else (58, 67, 74)))
+    screen.pen = rgb(CLAY if attention else (OAT if online else (61, 61, 58)))
     screen.shape(poly((0, 10), (226, 10), (208, 28), (0, 28)))
     screen.font = LABEL_FONT
     screen.pen = BG
@@ -266,12 +267,13 @@ def draw(online, now):
     # status title and session blocks
     screen.font = TITLE_FONT
     title = {"busy": "EXECUTING", "idle": "STANDBY", "attention": "AUTH REQ"}.get(word, "LINK LOST")
-    chroma_text(title, 10, 38, rgb(MAGENTA if word in ("attention", "offline") else CYAN), 3 if word == "offline" else 2)
+    chroma_text(title, 10, 38, rgb(IVORY if attention else CLAY), 3 if word == "offline" else 2)
     total = min(snap.get("total", 0), 8)
     lit = snap.get("waiting") or snap.get("running", 0)
     for i in range(max(total, 1)):
         x = 10 + i * 17
-        screen.pen = rgb(accent) if (online and i < lit) else rgb(accent, 50)
+        lit_c = IVORY if attention else accent
+        screen.pen = rgb(lit_c) if (online and i < lit) else rgb(lit_c, 50)
         screen.shape(poly((x + 4, 70), (x + 18, 70), (x + 14, 76), (x, 76)))
     screen.font = LABEL_FONT
     screen.pen = rgb(accent)
@@ -282,7 +284,7 @@ def draw(online, now):
     screen.text(sess, 22 + max(total, 1) * 17, 69)
 
     if attention:
-        panel(YELLOW, "INCOMING REQUEST", "PRIORITY 1")
+        panel(CLAY, "INCOMING REQUEST", "PRIORITY 1")
         draw_request(snap)
     else:
         panel(accent, "DATA STREAM" if online else "LAST BUFFER", "RX" if online else "STALE")
@@ -291,7 +293,7 @@ def draw(online, now):
     footer(snap, accent)
 
     if online and not attention:
-        screen.bloom(90, 200, 3)
+        screen.bloom(170, 140, 3)  # high threshold keeps Clay saturated
     if not online:
         screen.noise(0.15, 60)
     screen.vignette(0.5)

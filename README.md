@@ -12,10 +12,10 @@ apps/claude_buddy/   badge app, mirrors /system/apps/claude_buddy on the badge
 
 ## Screen
 
-A cyberpunk HUD (neon grid, colour-split titles, clipped data panel, bloom, static when the
-link drops), drawn only from what Claude Desktop sends over BLE. Design canvas:
-a private design canvas (direction I; the earlier amber phosphor
-terminal, direction B, is in git history at `bcebfea`).
+A cyberpunk HUD in Claude's palette (Slate background, Ivory text, Clay accent, Oat header,
+Sky/Oat colour-split titles), drawn only from what Claude Desktop sends over BLE. Design canvas:
+a private design canvas (direction K). Earlier themes are in git history:
+neon cyberpunk (direction I) at `ab6d80f`, amber phosphor terminal (direction B) at `bcebfea`.
 
 | Title | When | Screen | Rear LEDs |
 |---|---|---|---|
