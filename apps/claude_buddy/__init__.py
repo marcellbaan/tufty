@@ -1,6 +1,5 @@
 import gc
 import json
-import math
 import os
 import sys
 import time
@@ -32,6 +31,8 @@ LOG_TOP, LOG_H = 84, 118  # the clipped data panel
 STRIPES = None  # hazard stripes, built once on first use
 INFO_MS = 30_000  # info screen closes itself
 SCROLL_MS = 15_000  # scrollback snaps back to live
+
+BOOT_S = time.time()  # uptime from the RTC; ticks_ms wraps after ~12 days
 
 try:
     with open("VERSION") as f:  # written by `make deploy`
@@ -104,10 +105,14 @@ def send(obj):
     data = json.dumps(obj).encode() + b"\n"
     n = mtu - 3
     for i in range(0, len(data), n):
-        try:
-            ble.gatts_notify(conn, tx, data[i : i + n])
-        except OSError:
-            return  # ponytail: drops the rest on a full TX queue; desktop re-polls status every few seconds
+        for _ in range(3):  # a full notify queue usually drains within a few ms
+            try:
+                ble.gatts_notify(conn, tx, data[i : i + n])
+                break
+            except OSError:
+                time.sleep_ms(20)
+        else:
+            return  # ponytail: gives up on a stuck link; desktop re-polls status every few seconds
 
 
 def status_data():
@@ -119,7 +124,7 @@ def status_data():
             "mV": int(badge.battery_voltage() * 1000),
             "usb": badge.usb_connected(),
         },
-        "sys": {"up": time.ticks_ms() // 1000, "heap": gc.mem_free()},
+        "sys": {"up": time.time() - BOOT_S, "heap": gc.mem_free()},
     }
 
 
@@ -145,15 +150,16 @@ def chroma_text(text, x, y, main, spread):
     screen.text(text, x, y)
 
 
-def cursor_on():
-    return badge.ticks // 500 % 2 == 0
-
-
 def now_clock(now):
     if not st["sync"]:
         return "--:--"
     local, at = st["sync"]
-    return buddy.clock(local + time.ticks_diff(now, at) // 1000)
+    secs = time.ticks_diff(now, at) // 1000
+    if secs >= 3600:  # re-anchor hourly; ticks_diff is only valid for ~6 days
+        local, at = local + secs, time.ticks_add(at, secs * 1000)
+        st["sync"] = (local, at)
+        secs = 0
+    return buddy.clock(local + secs)
 
 
 def hazard_frame():
@@ -177,11 +183,11 @@ def grid(accent):
 
 def panel(accent, title, tag):
     x0, y0, x1, y1, c = 10, LOG_TOP, W - 10, LOG_TOP + LOG_H, 12
-    outline = poly((x0, y0), (x1 - c, y0), (x1, y0 + c), (x1, y1), (x0 + c, y1), (x0, y1 - c))
+    corners = ((x0, y0), (x1 - c, y0), (x1, y0 + c), (x1, y1), (x0 + c, y1), (x0, y1 - c))
     screen.pen = color.rgb(20, 20, 19, 210)
-    screen.shape(outline)
+    screen.shape(poly(*corners))
     screen.pen = rgb(accent, 150)
-    screen.shape(poly((x0, y0), (x1 - c, y0), (x1, y0 + c), (x1, y1), (x0 + c, y1), (x0, y1 - c)).stroke(1))
+    screen.shape(poly(*corners).stroke(1))
     screen.font = LABEL_FONT
     screen.pen = rgb(accent)
     screen.text(title, x0 + 8, y0 + 5)
@@ -196,7 +202,9 @@ def log_rows():
 
 
 def draw_log(snap, online):
-    lines = history or buddy.clean([snap.get("msg") or ""]) if snap else history
+    lines = history
+    if not lines and snap:  # nothing merged yet: fall back to the one-line summary
+        lines = buddy.clean([snap.get("msg") or ""])
     rows, lh = log_rows()
     end = len(lines) - ui["scroll"]
     shown = lines[max(0, end - rows) : end]
@@ -208,7 +216,6 @@ def draw_log(snap, online):
         else:
             screen.pen = rgb(GREY, alpha)
         screen.text(fit("> " + line, W - 36), 18, LOG_TOP + 19 + i * lh)
-    return end - len(shown)  # lines above the view
 
 
 def ago(ms):
@@ -227,7 +234,7 @@ def draw_info(now):
         ("CRYPT", "NONE (NO PAIRING IN FIRMWARE)"),
         ("LAST", ago(time.ticks_diff(now, st["seen"])) + " AGO" if st["snap"] else "NO STATUS YET"),
         ("BATT", "%d%%%s" % (badge.battery_level(), " USB" if badge.usb_connected() else "")),
-        ("UP", ago(now)),
+        ("UP", ago((time.time() - BOOT_S) * 1000)),
         ("MEM", "%dK FREE" % (gc.mem_free() // 1024)),
         ("BUILD", VERSION.upper()),
     )
@@ -382,16 +389,17 @@ def update():
     for line in lines:
         try:
             msg = json.loads(line)
-        except ValueError:
-            continue
-        reply = buddy.apply(msg, st, now, status_data)
-        if reply:
-            send(reply)
-        if "entries" in msg:
-            added = buddy.merge(history, msg["entries"])
-            if ui["scroll"]:  # keep the scrolled view on the same lines
-                ui["scroll"] += added
-                ui["new"] += added
+            reply = buddy.apply(msg, st, now, status_data)
+            if reply:
+                send(reply)
+            if st["snap"] is msg:  # a valid snapshot was just stored
+                added = buddy.merge(history, msg.get("entries", []))
+                if ui["scroll"]:  # keep the scrolled view on the same lines
+                    rows, _ = log_rows()
+                    ui["scroll"] = min(ui["scroll"] + added, max(len(history) - rows, 0))
+                    ui["new"] += added
+        except Exception as e:  # never let one bad message from the open link kill the app
+            print("dropped message:", repr(e))
 
     buttons(now)
 

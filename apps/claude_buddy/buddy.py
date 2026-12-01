@@ -13,6 +13,30 @@ def take_lines(buf):
     return [p for p in parts if p.strip()], rest
 
 
+# Everything below parses data from an unauthenticated BLE link: anyone in range can write
+# to it, so a message is only stored when every field the UI reads has the right type.
+
+
+def _int(v):
+    return isinstance(v, int) and not isinstance(v, bool)
+
+
+def _str(v):
+    return isinstance(v, str)
+
+
+def valid_snapshot(msg):
+    if not all(_int(msg.get(k, 0)) for k in ("total", "running", "waiting", "tokens", "tokens_today")):
+        return False
+    if not _str(msg.get("msg", "")):
+        return False
+    entries = msg.get("entries", [])
+    if not (isinstance(entries, list) and all(_str(e) for e in entries)):
+        return False
+    p = msg.get("prompt")
+    return p is None or (isinstance(p, dict) and all(_str(p.get(k, "")) for k in ("id", "tool", "hint")))
+
+
 def state(snap):
     if snap.get("waiting"):
         return "attention"
@@ -50,12 +74,6 @@ def merge(history, entries, cap=50):
     return len(new)
 
 
-def label(snap, online):
-    if not online:
-        return "NO CARRIER"
-    return {"attention": "WAIT", "busy": "BUSY", "idle": "IDLE"}[state(snap)]
-
-
 def request(snap):
     """(tool, detail) for a pending permission prompt.
 
@@ -82,21 +100,32 @@ def clock(local_epoch_s):
 
 
 def apply(msg, st, now, status_data):
-    """Update st from one desktop message (now in ms). Returns the ack to send, or None."""
+    """Update st from one desktop message (now in ms). Returns the ack to send, or None.
+
+    Malformed messages are ignored; a valid status snapshot is stored as st["snap"].
+    """
+    if not isinstance(msg, dict):
+        return None
     if "time" in msg:  # [epoch seconds, tz offset seconds], sent on connect
-        st["sync"] = (msg["time"][0] + msg["time"][1], now)
+        t = msg["time"]
+        if isinstance(t, list) and len(t) == 2 and _int(t[0]) and _int(t[1]):
+            st["sync"] = (t[0] + t[1], now)
         return None
     if "total" in msg:
-        st["snap"] = msg
-        st["seen"] = now
+        if valid_snapshot(msg):
+            st["snap"] = msg
+            st["seen"] = now
         return None
     cmd = msg.get("cmd")
-    if cmd is None or cmd == "char_begin":
+    if not _str(cmd) or cmd == "char_begin":
         return None  # not acking char_begin refuses the folder push, per spec
     if cmd == "status":
         return {"ack": "status", "ok": True, "data": status_data()}
     if cmd in ("name", "owner"):
-        st[cmd] = msg.get("name") or st[cmd]
+        name = msg.get("name")
+        if not _str(name):
+            return {"ack": cmd, "ok": False, "n": 0, "error": "name must be a string"}
+        st[cmd] = name or st[cmd]
     if cmd in ("name", "owner", "unpair"):
         return {"ack": cmd, "ok": True, "n": 0}
     return {"ack": cmd, "ok": False, "n": 0, "error": "unsupported"}
@@ -133,7 +162,19 @@ if __name__ == "__main__":
     assert apply({"time": [1775731234, -25200]}, st, 7, None) is None and st["sync"] == (1775706034, 7)
     assert clock(1775706034) == "03:40"
     assert clean(["```python", "  print(1)  ", "", "```", "done"]) == ["print(1)", "done"]
-    assert label({"waiting": 1}, True) == "WAIT" and label({}, False) == "NO CARRIER"
+
+    # malformed input from the unauthenticated link is ignored, never stored
+    st = {"name": "Tufty", "owner": "", "snap": None, "seen": 0, "sync": None}
+    for bad in ([1, 2], 5, "x", None, {"time": "x"}, {"time": [1]}, {"time": ["a", 0]},
+                {"total": "six"}, {"total": 1, "running": True}, {"total": 1, "msg": 3},
+                {"total": 1, "entries": "abc"}, {"total": 1, "entries": [1, 2]},
+                {"total": 1, "prompt": "x"}, {"total": 1, "prompt": {"tool": 5}}, {"cmd": 5}):
+        assert apply(bad, st, 1, None) is None, bad
+    assert st["snap"] is None and st["sync"] is None
+    assert apply({"cmd": "owner", "name": 7}, st, 0, None)["ok"] is False and st["owner"] == ""
+    ok = {"total": 2, "running": 1, "waiting": 0, "msg": "m", "entries": ["a"], "tokens": 5,
+          "tokens_today": 5, "prompt": {"id": "r", "tool": "Bash", "hint": "ls"}}
+    assert apply(ok, st, 9, None) is None and st["snap"] is ok
 
     h = []
     assert merge(h, ["a", "b"]) == 2 and h == ["a", "b"]
