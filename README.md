@@ -71,12 +71,13 @@ builds MicroPython without `MICROPY_PY_BLUETOOTH_ENABLE_PAIRING_BONDING`, so the
 Anyone within BLE range can sniff session counts and transcript lines, or connect and write to the
 badge (malformed writes are ignored). The status ack reports `"sec": false`.
 
-Turning the flag on is not enough: MicroPython's BTstack backend can't show a passkey yet and keeps
-bonds in RAM only. The fix is upstream and unmerged:
-[micropython#17469](https://github.com/micropython/micropython/pull/17469) (building on
-[#14291](https://github.com/micropython/micropython/pull/14291)). Once it lands and Pimoroni's
-MicroPython fork picks it up, enabling pairing should be a one-line change in tufty2350.
+Turning the flag on is not enough: MicroPython's BTstack backend can't show a passkey and keeps
+bonds in RAM only. The open upstream attempts
+([micropython#17469](https://github.com/micropython/micropython/pull/17469),
+[#14291](https://github.com/micropython/micropython/pull/14291)) aren't a viable path (one is
+unreviewed generated code, the other abandoned), so there is no fix on the horizon. Real pairing
+would mean writing and upstreaming a proper BTstack pairing implementation for MicroPython.
 
-Approving or denying permission prompts from the badge (A / C) is deliberately left out until then.
+Approving or denying permission prompts from the badge (A / C) is deliberately left out.
 
 Not implemented: folder push (refused by not acking `char_begin`), turn events (ignored).
