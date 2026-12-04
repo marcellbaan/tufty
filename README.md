@@ -66,13 +66,17 @@ read-only for disk mode). Disk mode still works as a fallback: double-tap RESET 
 
 ## Security: the link is NOT encrypted
 
-Badgeware firmware (v3.1.1 through the v4.0.0 IDE pre-releases) builds MicroPython without
-`MICROPY_PY_BLUETOOTH_ENABLE_PAIRING_BONDING`, so the badge can't do LE Secure Connections
-pairing. Anyone within BLE range can sniff session counts and message lines. The status ack
-reports `"sec": false`.
+Badgeware firmware for the Tufty ([pimoroni/tufty2350](https://github.com/pimoroni/tufty2350), v3.1.1)
+builds MicroPython without `MICROPY_PY_BLUETOOTH_ENABLE_PAIRING_BONDING`, so the badge can't pair.
+Anyone within BLE range can sniff session counts and transcript lines, or connect and write to the
+badge (malformed writes are ignored). The status ack reports `"sec": false`.
 
-Because of that, approving or denying permission prompts from the badge is deliberately
-not implemented. Plan: enable pairing in [pimoroni/badger2350](https://github.com/pimoroni/badger2350)
-and send that upstream as a PR before adding approvals.
+Turning the flag on is not enough: MicroPython's BTstack backend can't show a passkey yet and keeps
+bonds in RAM only. The fix is upstream and unmerged:
+[micropython#17469](https://github.com/micropython/micropython/pull/17469) (building on
+[#14291](https://github.com/micropython/micropython/pull/14291)). Once it lands and Pimoroni's
+MicroPython fork picks it up, enabling pairing should be a one-line change in tufty2350.
+
+Approving or denying permission prompts from the badge (A / C) is deliberately left out until then.
 
 Not implemented: folder push (refused by not acking `char_begin`), turn events (ignored).
