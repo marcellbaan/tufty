@@ -1,11 +1,12 @@
 PORT ?= $(firstword $(wildcard /dev/cu.usbmodem*))
 MP = uv run mpremote connect $(PORT)
-APP = claude_buddy
+APP ?= claude_buddy  # make deploy APP=rackbuddy
 
 .PHONY: test deploy run repl port
 
 test:
-	uv run python apps/$(APP)/buddy.py
+	uv run python apps/claude_buddy/buddy.py
+	uv run python apps/rackbuddy/prom.py
 
 # Firmware mounts /system (FAT) read-only so disk mode can export it; remount it writable
 # for the copy, mirroring modules/common/_boot_fat.py. The next reset mounts it read-only again.

@@ -3,3 +3,5 @@ __pycache__/
 apps/claude_buddy/VERSION
 .venv/
 .idea/
+apps/rackbuddy/VERSION
+apps/rackbuddy/config_local.py

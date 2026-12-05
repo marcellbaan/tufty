@@ -72,6 +72,24 @@ A permission prompt always takes over the screen, whatever view is open.
 - The Hardware Buddy bridge is a developer feature of Claude Desktop, not an officially
   supported product feature, and may change.
 
+## Rackbuddy
+
+A second app, `apps/rackbuddy`: stick the badge on your rack and it shows up to six
+Prometheus queries (the ones behind your Grafana panels) as tiles with a number and a
+15-minute sparkline; amber/red at your thresholds.
+
+1. Wi-Fi comes from the badge's own `secrets.py` (the same one Pimoroni's apps use).
+2. Set `PROM_URL`, `HOSTS` and `PANELS` (PromQL, format, thresholds) in `apps/rackbuddy/config_local.py`, which overrides `config.py` and stays out of git.
+3. `make deploy APP=rackbuddy`, then open **Rackbuddy** from the menu.
+
+**UP / DOWN** page through a tile grid, a sparkline list, one detail graph per metric (with
+warn/crit lines and min/avg/max) and a badge page (battery, memory, flash, power, uptime, Wi-Fi).
+**A / C** switch machine (`HOSTS` in `config.py`; queries use `$SEL` for the matcher). A battery
+gauge is always in the header.
+
+It queries Prometheus' HTTP API directly over plain HTTP, read-only, so Prometheus must be
+reachable from the badge's network. A refresh takes a moment and the screen pauses while it runs.
+
 ## Development
 
 Needs [uv](https://docs.astral.sh/uv/) and the badge on USB. The Makefile runs everything
