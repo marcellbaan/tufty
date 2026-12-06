@@ -133,3 +133,7 @@ apps/claude_buddy/   the ClaudeBuddy badge app (mirrors /system/apps/claude_budd
   __init__.py        Bluetooth peripheral, buttons and drawing (Badgeware APIs)
   buddy.py           protocol logic with no badge dependencies; `make test` runs its self-check
 ```
+
+## License
+
+[MIT](LICENSE)
