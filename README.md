@@ -1,30 +1,59 @@
-# Tufty Claude Buddy
+# Tufty badge apps
 
-Turns a [Pimoroni Tufty 2350](https://shop.pimoroni.com) badge into a desk display for
-[Claude Desktop's Hardware Buddy](https://github.com/anthropics/claude-desktop-buddy): a
-cyberpunk HUD in Claude's colours that shows what your Claude Code sessions are doing, over
-Bluetooth LE.
+Two apps for the [Pimoroni Tufty 2350](https://shop.pimoroni.com) badge:
 
-It is read-only: the badge shows status, it does not approve or deny anything (see
-[Limits](#limits)). Not an official Anthropic or Pimoroni project.
+- **[RackBuddy](#rackbuddy)**: a Prometheus / VictoriaMetrics display for your rack.
+- **[ClaudeBuddy](#claudebuddy)**: a desk display for what your Claude Code sessions are doing,
+  built on [Claude Desktop's Hardware Buddy](https://github.com/anthropics/claude-desktop-buddy).
+
+Not an official Anthropic or Pimoroni project.
 
 ## What you need
 
 - A Tufty 2350 running Pimoroni's Badgeware firmware (tested on v3.1.1).
-- Claude Desktop for macOS or Windows with **Developer Mode** on (the Hardware Buddy bridge
-  only exists there).
 - A USB-C **data** cable (charge-only cables won't show the badge as a drive).
+- For RackBuddy: [uv](https://docs.astral.sh/uv/) (see [Development](#development)) and a
+  Prometheus or VictoriaMetrics server reachable from the badge's Wi-Fi.
+- For ClaudeBuddy: Claude Desktop for macOS or Windows with **Developer Mode** on (the Hardware
+  Buddy bridge only exists there).
 
-## Install
+## RackBuddy
+
+Stick the badge on your rack and it shows up to six Prometheus queries (the ones behind your
+Grafana panels) as tiles with a number and a 15-minute sparkline; amber/red at your thresholds.
+The app lives in `apps/rackbuddy`.
+
+1. Wi-Fi comes from the badge's own `secrets.py` (the same one Pimoroni's apps use).
+2. Set `PROM_URL`, `HOSTS` and `PANELS` (PromQL, format, thresholds) in
+   `apps/rackbuddy/config_local.py`, which overrides `config.py` and stays out of git.
+3. `make deploy APP=rackbuddy`, then open **RackBuddy** from the menu.
+
+**UP / DOWN** page through a tile grid, a sparkline list, one detail graph per metric (with
+warn/crit lines and min/avg/max) and a badge page (battery, memory, flash, power, uptime, Wi-Fi).
+**A / C** switch machine (`HOSTS` in `config.py`; queries use `$SEL` for the matcher). A battery
+gauge is always in the header.
+
+It queries Prometheus' HTTP API directly over plain HTTP, read-only, so Prometheus must be
+reachable from the badge's network. A refresh takes a moment and the screen pauses while it runs.
+
+## ClaudeBuddy
+
+A cyberpunk HUD in Claude's colours that shows what your Claude Code sessions are doing, over
+Bluetooth LE. The app lives in `apps/claude_buddy`.
+
+It is read-only: the badge shows status, it does not approve or deny anything (see
+[Limits](#limits)).
+
+### Install
 
 No tools needed:
 
 1. Plug the badge into your computer and **double-tap RESET** on the back. It mounts as a drive
    called `TUFTY`.
 2. Copy the `apps/claude_buddy` folder from this repo into the `apps` folder on that drive.
-3. Eject the drive and tap RESET. Open **Claude Buddy** from the badge menu.
+3. Eject the drive and tap RESET. Open **ClaudeBuddy** from the badge menu.
 
-## Pair with Claude Desktop
+### Pair with Claude Desktop
 
 1. In Claude Desktop: **Help → Troubleshooting → Enable Developer Mode**.
 2. **Developer → Open Hardware Buddy… → Connect**, and pick `Claude-Tufty-XXXX` (until it's
@@ -33,7 +62,7 @@ No tools needed:
 
 After the first pairing, Claude Desktop reconnects in the background on its own.
 
-## What it shows
+### What it shows
 
 | Title | When | Screen | Rear LEDs |
 |---|---|---|---|
@@ -46,7 +75,7 @@ The header shows your first name (sent by Claude Desktop) and a clock synced fro
 computer. Slanted blocks show your sessions (lit = running or waiting). The footer shows
 output tokens today. Approve or deny prompts in Claude Desktop itself.
 
-## Buttons
+### Buttons
 
 | Button | Does |
 |---|---|
@@ -57,7 +86,7 @@ output tokens today. Approve or deny prompts in Claude Desktop itself.
 
 A permission prompt always takes over the screen, whatever view is open.
 
-## Limits
+### Limits
 
 - **Code tab only.** Claude Desktop's Hardware Buddy reports Code tab sessions. Chat and Cowork
   aren't reported, so they always look idle. Terminal Claude Code isn't reported either.
@@ -72,35 +101,22 @@ A permission prompt always takes over the screen, whatever view is open.
 - The Hardware Buddy bridge is a developer feature of Claude Desktop, not an officially
   supported product feature, and may change.
 
-## Rackbuddy
-
-A second app, `apps/rackbuddy`: stick the badge on your rack and it shows up to six
-Prometheus queries (the ones behind your Grafana panels) as tiles with a number and a
-15-minute sparkline; amber/red at your thresholds.
-
-1. Wi-Fi comes from the badge's own `secrets.py` (the same one Pimoroni's apps use).
-2. Set `PROM_URL`, `HOSTS` and `PANELS` (PromQL, format, thresholds) in `apps/rackbuddy/config_local.py`, which overrides `config.py` and stays out of git.
-3. `make deploy APP=rackbuddy`, then open **Rackbuddy** from the menu.
-
-**UP / DOWN** page through a tile grid, a sparkline list, one detail graph per metric (with
-warn/crit lines and min/avg/max) and a badge page (battery, memory, flash, power, uptime, Wi-Fi).
-**A / C** switch machine (`HOSTS` in `config.py`; queries use `$SEL` for the matcher). A battery
-gauge is always in the header.
-
-It queries Prometheus' HTTP API directly over plain HTTP, read-only, so Prometheus must be
-reachable from the badge's network. A refresh takes a moment and the screen pauses while it runs.
+Protocol: [Hardware Buddy BLE reference](https://github.com/anthropics/claude-desktop-buddy/blob/main/REFERENCE.md)
+(Nordic UART Service, newline-delimited JSON). Folder push is refused and turn events are
+ignored. Two earlier looks are in the git history: a neon cyberpunk HUD (`ab6d80f`) and an
+amber phosphor terminal (`bcebfea`).
 
 ## Development
 
 Needs [uv](https://docs.astral.sh/uv/) and the badge on USB. The Makefile runs everything
 through `uv run`, which installs the pinned dev tools (`mpremote`) into `.venv` on first use.
-The badge app itself has no dependencies beyond the Badgeware firmware.
+The badge apps themselves have no dependencies beyond the Badgeware firmware.
 
 ```
-make test     # protocol self-check on your computer
-make deploy   # copy the app to the badge
-make run      # deploy, start it, stream its output (Ctrl-C to stop)
-make repl     # MicroPython prompt on the badge
+make test                     # self-checks for both apps, on your computer
+make deploy APP=rackbuddy     # copy an app to the badge (default APP: claude_buddy)
+make run APP=rackbuddy        # deploy, start it, stream its output (Ctrl-C to stop)
+make repl                     # MicroPython prompt on the badge
 ```
 
 `make deploy` remounts the badge's `/system` partition writable for the copy (the firmware
@@ -109,12 +125,11 @@ mounts it read-only so disk mode can export it); the next reset makes it read-on
 ```
 pyproject.toml       uv project: pinned dev tools (mpremote); uv.lock is committed
 Makefile             test / deploy / run / repl
-apps/claude_buddy/   the badge app (mirrors /system/apps/claude_buddy on the badge)
+apps/rackbuddy/      the RackBuddy badge app
+  __init__.py        Wi-Fi polling, buttons and drawing (Badgeware APIs)
+  config.py          PROM_URL, HOSTS, PANELS; override in config_local.py (git-ignored)
+  prom.py            Prometheus API helpers with no badge dependencies; `make test` runs its self-check
+apps/claude_buddy/   the ClaudeBuddy badge app (mirrors /system/apps/claude_buddy on the badge)
   __init__.py        Bluetooth peripheral, buttons and drawing (Badgeware APIs)
   buddy.py           protocol logic with no badge dependencies; `make test` runs its self-check
 ```
-
-Protocol: [Hardware Buddy BLE reference](https://github.com/anthropics/claude-desktop-buddy/blob/main/REFERENCE.md)
-(Nordic UART Service, newline-delimited JSON). Folder push is refused and turn events are
-ignored. Two earlier looks are in the git history: a neon cyberpunk HUD (`ab6d80f`) and an
-amber phosphor terminal (`bcebfea`).
