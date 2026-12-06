@@ -23,6 +23,8 @@ Stick the badge on your rack and it shows up to six Prometheus queries (the ones
 Grafana panels) as tiles with a number and a 15-minute sparkline; amber/red at your thresholds.
 The app lives in `apps/rackbuddy`.
 
+A 3D-printable rack-side case for the badge: [RackBuddy: rugged rack side case](https://www.printables.com/model/1943377-rackbuddy-rugged-rack-side-case-for-the-pimoroni-t) on Printables.
+
 1. Wi-Fi comes from the badge's own `secrets.py` (the same one Pimoroni's apps use).
 2. Set `PROM_URL`, `HOSTS` and `PANELS` (PromQL, format, thresholds) in
    `apps/rackbuddy/config_local.py`, which overrides `config.py` and stays out of git.
@@ -136,4 +138,4 @@ apps/claude_buddy/   the ClaudeBuddy badge app (mirrors /system/apps/claude_budd
 
 ## License
 
-[MIT](LICENSE)
+The code is [MIT](LICENSE). The 3D-printable enclosure is published separately on Printables under CC-BY-SA.
