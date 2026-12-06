@@ -109,6 +109,18 @@ def tone(p, t, stale):
     return (DIM if stale else LEVEL[lv]), lv
 
 
+def value_pen(lv, stale):
+    return rgb(DIM) if lv is None or stale else TEXT
+
+
+def p_range(p):
+    return p.get("min", 0), p.get("max")
+
+
+def battery_color(pct):
+    return LEVEL["ok"] if pct > 40 else LEVEL["warn"] if pct > 15 else LEVEL["crit"]
+
+
 def value_text(p, t):
     return p["fmt"] % t["vals"][-1] if t["vals"] else "--"
 
@@ -130,10 +142,10 @@ def draw_grid(stale):
         screen.font = LABEL_FONT
         screen.text(p["label"].upper(), x + 8, y + 4)
         screen.font = TITLE_FONT
-        screen.pen = rgb(DIM) if lv is None or stale else TEXT
+        screen.pen = value_pen(lv, stale)
         screen.text(fit(value_text(p, t), TW - 14), x + 8, y + 14)
         if t["vals"]:
-            line(prom.points(t["vals"], TW - 12, 16, p.get("min", 0), p.get("max")), x + 6, y + TH - 22, c)
+            line(prom.points(t["vals"], TW - 12, 16, *p_range(p)), x + 6, y + TH - 22, c)
 
 
 def draw_spark(stale):
@@ -149,10 +161,10 @@ def draw_spark(stale):
         screen.text(p["label"].upper(), GAP + 8, y + rh // 2 - 5)
         txt = fit(value_text(p, t), 90)
         screen.font = TITLE_FONT
-        screen.pen = rgb(DIM) if lv is None or stale else TEXT
+        screen.pen = value_pen(lv, stale)
         screen.text(txt, W - GAP - 4 - screen.measure_text(txt)[0], y + 2)
         if t["vals"]:
-            line(prom.points(t["vals"], 130, rh - 10, p.get("min", 0), p.get("max")), 70, y + 3, c, 1)
+            line(prom.points(t["vals"], 130, rh - 10, *p_range(p)), 70, y + 3, c, 1)
 
 
 def draw_detail(p, t, stale):
@@ -161,7 +173,7 @@ def draw_detail(p, t, stale):
     screen.pen = rgb(c)
     screen.text(p["label"].upper(), GAP + 2, TOP)
     screen.font = TITLE_FONT
-    screen.pen = rgb(DIM) if lv is None or stale else TEXT
+    screen.pen = value_pen(lv, stale)
     screen.text(fit(value_text(p, t), W - 2 * GAP), GAP + 2, TOP + 10)
     vals = t["vals"]
     gx, gy, gw, gh = GAP + 2, TOP + 48, W - 2 * GAP - 4, H - TOP - 48 - 34
@@ -169,7 +181,7 @@ def draw_detail(p, t, stale):
     screen.rectangle(gx, gy, gw, gh)
     if not vals:
         return
-    lo, hi = prom.scale(vals, p.get("min", 0), p.get("max"))
+    lo, hi = prom.scale(vals, *p_range(p))
     for key in ("warn", "crit"):  # threshold lines, when they fall inside the graph
         if key in p and lo <= p[key] <= hi:
             screen.pen = rgb(LEVEL[key], 120)
@@ -185,7 +197,7 @@ def draw_detail(p, t, stale):
 def battery_icon(x, y):
     """Always-on battery gauge: outline, level fill, and a bolt-ish plus while on USB."""
     pct = badge.battery_level()
-    c = LEVEL["ok"] if pct > 40 else LEVEL["warn"] if pct > 15 else LEVEL["crit"]
+    c = battery_color(pct)
     screen.pen = rgb(DIM)
     screen.rectangle(x, y, 22, 11)
     screen.rectangle(x + 22, y + 3, 2, 5)
@@ -210,7 +222,7 @@ def draw_badge(now):
     up = time.ticks_ms() // 1000
     ok = "NEVER" if net["ok_at"] is None else fmt_dur(time.ticks_diff(now, net["ok_at"]) // 1000) + " AGO"
     rows = (  # label, value, bar fraction (None = no bar), colour
-        ("BATTERY", "%d%%" % pct, pct / 100, LEVEL["ok"] if pct > 40 else LEVEL["warn"] if pct > 15 else LEVEL["crit"]),
+        ("BATTERY", "%d%%" % pct, pct / 100, battery_color(pct)),
         ("MEMORY", "%dK FREE" % (free // 1024), used / (used + free), LEVEL["ok"]),
         ("FLASH", "%.1f / %.0f MB" % (f_used / 1e6, f_total / 1e6), f_used / f_total, LEVEL["ok"]),
         ("VOLTAGE", "%.2f V" % badge.battery_voltage(), None, None),
