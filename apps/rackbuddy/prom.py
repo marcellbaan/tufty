@@ -20,9 +20,12 @@ def range_path(query, start, end, step):
 
 
 def values(resp):
-    """Floats of the first series in a query_range response, or None. NaN/inf are dropped."""
+    """Floats of the one series in a query_range response, or None. NaN/inf are dropped.
+
+    More than one series means the query is missing an avg()/sum(): None beats showing a random one.
+    """
     try:
-        if resp["status"] != "success":
+        if resp["status"] != "success" or len(resp["data"]["result"]) != 1:
             return None
         out = []
         for _, v in resp["data"]["result"][0]["values"]:
@@ -79,6 +82,8 @@ if __name__ == "__main__":
 
     ok = {"status": "success", "data": {"result": [{"values": [[1, "1.5"], [2, "NaN"], [3, "+Inf"], [4, "2"]]}]}}
     assert values(ok) == [1.5, 2.0]
+    two = {"status": "success", "data": {"result": [ok["data"]["result"][0], ok["data"]["result"][0]]}}
+    assert values(two) is None  # several series: ambiguous, show no data
     for bad in (None, 5, {}, {"status": "error"}, {"status": "success", "data": {"result": []}},
                 {"status": "success", "data": {"result": [{"values": []}]}},
                 {"status": "success", "data": {"result": [{"values": [[1, "x"]]}]}}):

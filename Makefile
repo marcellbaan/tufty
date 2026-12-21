@@ -1,6 +1,7 @@
 PORT ?= $(firstword $(wildcard /dev/cu.usbmodem*))
 MP = uv run mpremote connect $(PORT)
-APP ?= claude_buddy  # make deploy APP=rackbuddy
+# make deploy APP=rackbuddy
+APP ?= claude_buddy
 
 .PHONY: test deploy run repl port
 
